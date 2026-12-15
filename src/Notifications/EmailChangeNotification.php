@@ -21,6 +21,9 @@ class EmailChangeNotification extends Notification implements ShouldBeEncrypted,
         $this->onQueue(config('guardian.queues.codes.queue'));
     }
 
+    /**
+     * @return array<int, string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];

@@ -5,17 +5,18 @@ namespace Datalogix\GuardianAccount\Framework\Livewire\Pages;
 use Datalogix\Guardian\Exceptions\PasswordConfirmationException;
 use Datalogix\Guardian\Framework\Livewire\Pages\Page;
 use Datalogix\Guardian\Guardian;
-use Datalogix\Guardian\Response\Redirector;
-use Datalogix\Guardian\Support\UserAttributes;
+use Datalogix\Guardian\Support\Database\UserAttributes;
 use Datalogix\GuardianAccount\AccountPlugin;
 use Datalogix\GuardianAccount\Actions\RequestEmailChange;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Session;
 
 class ChangeEmail extends Page
 {
     public string $email = '';
 
+    /**
+     * @return mixed
+     */
     public function submit()
     {
         $user = Guardian::user();
@@ -30,16 +31,12 @@ class ChangeEmail extends Page
         try {
             $action($user, $data);
         } catch (PasswordConfirmationException $exception) {
-            $url = Guardian::passwordConfirmationUrl() ?? throw $exception;
-
-            Session::put('url.intended', AccountPlugin::get()->emailChangeUrl());
-
-            return Redirector::redirect($url);
+            return Guardian::redirectToPasswordConfirmation($exception, AccountPlugin::get()->getChangeEmailUrl());
         }
 
         $this->reset('email');
 
-        return app(AccountPlugin::get()->getEmailChangeFeature()->getResponse());
+        return AccountPlugin::get()->getChangeEmailFeature()->makeResponse();
     }
 
     protected function getViewData(): array

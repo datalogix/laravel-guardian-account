@@ -5,13 +5,11 @@ namespace Datalogix\GuardianAccount\Framework\Inertia\Controllers;
 use Datalogix\Guardian\Exceptions\PasswordConfirmationException;
 use Datalogix\Guardian\Framework\Inertia\Controllers\PageController;
 use Datalogix\Guardian\Guardian;
-use Datalogix\Guardian\Response\Redirector;
-use Datalogix\Guardian\Support\UserAttributes;
+use Datalogix\Guardian\Support\Database\UserAttributes;
 use Datalogix\GuardianAccount\AccountPlugin;
 use Datalogix\GuardianAccount\Actions\RequestEmailChange;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Session;
 
 class ChangeEmailController extends PageController
 {
@@ -29,6 +27,9 @@ class ChangeEmailController extends PageController
         ];
     }
 
+    /**
+     * @return mixed
+     */
     public function submit(Request $request)
     {
         $user = Guardian::user();
@@ -43,13 +44,9 @@ class ChangeEmailController extends PageController
         try {
             $action($user, $data);
         } catch (PasswordConfirmationException $exception) {
-            $url = Guardian::passwordConfirmationUrl() ?? throw $exception;
-
-            Session::put('url.intended', AccountPlugin::get()->emailChangeUrl());
-
-            return Redirector::redirect($url);
+            return Guardian::redirectToPasswordConfirmation($exception, AccountPlugin::get()->getChangeEmailUrl());
         }
 
-        return $this->respond(app(AccountPlugin::get()->getEmailChangeFeature()->getResponse()), $request);
+        return $this->respond(AccountPlugin::get()->getChangeEmailFeature()->makeResponse(), $request);
     }
 }

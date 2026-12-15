@@ -3,14 +3,29 @@
 return [
 
     /**
-     * 📦 Data Export.
+     * 🗂️ Columns.
      *
-     * Where `dataExportQueue: true` keeps the files it makes (`null` uses the default disk), and for how many
-     * hours their link works. `guardian:prune` deletes them after that.
+     * The columns of the users table that keep the language, the time zone and the photo of the profile, and
+     * until when the last change of the e-mail can be undone (until then, the e-mail cannot change again), added
+     * by the migration of the plugin. Don't rename them after migrating: the rollback reads these names.
      */
-    'data_export' => [
-        'disk' => env('GUARDIAN_DATA_EXPORT_DISK'),
-        'expire' => (int) env('GUARDIAN_DATA_EXPORT_EXPIRE', 24),
+    'columns' => [
+        'locale' => 'locale',
+        'timezone' => 'timezone',
+        'avatar_path' => 'avatar_path',
+        'email_change_undo_until' => 'email_change_undo_until',
+    ],
+
+    /**
+     * 🙂 Profile.
+     *
+     * The photos go to `avatar_directory` of `avatar_disk` (`null` uses the `public` disk), which must give them
+     * a public URL, up to `avatar_max_size` KB.
+     */
+    'profile' => [
+        'avatar_disk' => env('GUARDIAN_AVATAR_DISK'),
+        'avatar_directory' => 'avatars',
+        'avatar_max_size' => (int) env('GUARDIAN_AVATAR_MAX_SIZE', 1024),
     ],
 
 ];

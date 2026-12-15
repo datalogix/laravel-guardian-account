@@ -10,7 +10,7 @@ class Account extends Page
     protected function getViewData(): array
     {
         return [
-            'links' => Guardian::getSignedInPages(),
+            'links' => Guardian::getAuthenticatedPages(),
         ];
     }
 }

@@ -5,46 +5,51 @@ namespace Datalogix\GuardianAccount\Tests\Feature\Framework\Inertia;
 use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\Guardian;
 use Datalogix\GuardianAccount\AccountPlugin;
+use Datalogix\GuardianAccount\Framework\Inertia\Controllers\ChangeEmailController;
 use Datalogix\GuardianAccount\Notifications\EmailChangeNotification;
+use Illuminate\Http\Request;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
-use PHPUnit\Framework\Attributes\Group;
 
-#[Group('inertia')]
-class ChangeEmailControllerTest extends InertiaTestCase
-{
-    protected function fortresses(): array
-    {
-        return [Fortress::make()->inertia()->product()->plugin(AccountPlugin::make(emailChange: true))->default()];
-    }
+use function Orchestra\Testbench\Pest\defineEnvironment;
 
-    public function test_it_renders_the_page(): void
-    {
-        $this->actingAs($this->createUser(['email' => 'me@example.com']));
+defineEnvironment(function () {
+    $this->withFortresses(fn (): array => [Fortress::make()->inertia()->product()->plugin(AccountPlugin::make(changeEmail: true))->default()]);
+});
 
-        $this->assertPage($this->inertiaGet('/account/email'), 'Guardian/ChangeEmail', [
-            'currentEmail' => 'me@example.com',
-            'endpoints.submit' => url('/account/email'),
-        ]);
-    }
+it('renders the page', function () {
+    $this->actingAs($this->createUser(['email' => 'me@example.com']));
+    Guardian::markPasswordConfirmed();
 
-    public function test_submit_sends_the_link(): void
-    {
-        Notification::fake();
-        $this->actingAs($this->createUser());
-        Guardian::markPasswordConfirmed();
+    $this->assertInertiaPage($this->inertiaGet('/account/email'), 'Guardian/ChangeEmail', [
+        'currentEmail' => 'me@example.com',
+        'endpoints.submit' => url('/account/email'),
+    ]);
+});
 
-        $this->from('/account/email')->inertiaPost('/account/email', ['email' => 'new@example.com'])
-            ->assertRedirect(url('/account/email'))
-            ->assertSessionHas('status');
+test('submit sends the link', function () {
+    Notification::fake();
+    $this->actingAs($this->createUser());
+    Guardian::markPasswordConfirmed();
 
-        Notification::assertSentTo(new AnonymousNotifiable, EmailChangeNotification::class);
-    }
+    $this->from('/account/email')->inertiaPost('/account/email', ['email' => 'new@example.com'])
+        ->assertRedirect(url('/account/email'))
+        ->assertSessionHas('status');
 
-    public function test_submit_asks_for_the_password_first(): void
-    {
-        $this->actingAs($this->createUser());
+    Notification::assertSentTo(new AnonymousNotifiable, EmailChangeNotification::class);
+});
 
-        $this->inertiaPost('/account/email', ['email' => 'new@example.com'])->assertRedirect(url('/confirm-password'));
-    }
-}
+test('submit asks for the password first', function () {
+    $this->actingAs($this->createUser());
+
+    $this->inertiaPost('/account/email', ['email' => 'new@example.com'])->assertRedirect(url('/confirm-password'));
+});
+
+test('submit asks for the password again once it expired meanwhile', function () {
+    $this->actingAs($this->createUser());
+
+    $response = app(ChangeEmailController::class)->submit(Request::create('/account/email', 'POST', ['email' => 'new@example.com']));
+
+    expect($response->getTargetUrl())->toBe(url('/confirm-password'));
+    expect(session('url.intended'))->toBe(url('/account/email'));
+});

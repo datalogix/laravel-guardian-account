@@ -21,7 +21,7 @@ class AccountController extends PageController
     protected function props(Request $request): array
     {
         return [
-            'links' => Guardian::getSignedInPages(),
+            'links' => Guardian::getAuthenticatedPages(),
         ];
     }
 }

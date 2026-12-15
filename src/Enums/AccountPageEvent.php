@@ -3,52 +3,41 @@
 namespace Datalogix\GuardianAccount\Enums;
 
 use Datalogix\Guardian\Contracts\SecurityEventType;
+use Datalogix\Guardian\Enums\Concerns\HasSecurityEventDefaults;
 use Datalogix\Guardian\Fortress;
 
 enum AccountPageEvent: string implements SecurityEventType
 {
+    use HasSecurityEventDefaults;
+
     case EmailChangeRequested = 'email_change_requested';
 
     case EmailChanged = 'email_changed';
 
-    case DataExported = 'data_exported';
+    case ProfileUpdated = 'profile_updated';
 
-    case AccountDeleted = 'account_deleted';
+    case EmailChangeUndone = 'email_change_undone';
 
     /**
-     * Asking for an e-mail change says little and happens often, and a deleted account has nobody to show
-     * it to: kept only when asked for.
+     * Asking for an e-mail change says little and happens often: kept only when asked for.
      */
     public function isKeptByDefault(): bool
     {
-        return ! in_array($this, [self::EmailChangeRequested, self::AccountDeleted], true);
-    }
-
-    public function isFailure(): bool
-    {
-        return false;
-    }
-
-    public function describe(array $details = []): string
-    {
-        return match ($this) {
-            self::EmailChangeRequested => __('An e-mail change was requested'),
-            default => $this->label(),
-        };
+        return $this !== self::EmailChangeRequested;
     }
 
     public function isSecurityEvent(): bool
     {
-        return $this !== self::EmailChangeRequested;
+        return ! in_array($this, [self::EmailChangeRequested, self::ProfileUpdated], true);
     }
 
     public function label(): string
     {
         return match ($this) {
             self::EmailChanged => __('The e-mail of your account was changed'),
-            self::AccountDeleted => __('Your account was deleted'),
-            self::DataExported => __('Your account data was exported'),
-            default => $this->describe(),
+            self::EmailChangeUndone => __('The change of your e-mail was undone'),
+            self::EmailChangeRequested => __('An e-mail change was requested'),
+            self::ProfileUpdated => __('Your profile was updated'),
         };
     }
 
@@ -56,32 +45,26 @@ enum AccountPageEvent: string implements SecurityEventType
     {
         return match ($this) {
             self::EmailChanged => [__('The e-mail address of your account was just changed: this address no longer receives its messages.')],
-            self::AccountDeleted => [__('Your account and its data were just deleted.')],
-            self::DataExported => [__('A copy of the data of your account was just exported.')],
+            self::EmailChangeUndone => [__('Your account has this e-mail address again, and every session was logged out.')],
             default => [],
         };
     }
 
-    public function isSentByDefault(): bool
+    /**
+     * The link of a reset would go to the new address, maybe the attacker's: until the change is undone.
+     */
+    public function isRecoverableByPasswordReset(): bool
     {
-        return $this->isSecurityEvent();
-    }
-
-    public function isCausedByTheApplication(): bool
-    {
-        return false;
+        return $this === self::EmailChangeUndone;
     }
 
     /**
-     * There is no password left to reset, or its link would go to the new address, maybe the attacker's.
+     * The link to undo the change, which the old address gets.
      */
-    public function isUndoneByResettingThePassword(): bool
-    {
-        return $this === self::DataExported;
-    }
-
     public function action(array $details, Fortress $fortress): ?array
     {
-        return null;
+        return $this === self::EmailChanged && is_string($details['undo_url'] ?? null)
+            ? ['label' => __('Undo this change'), 'url' => $details['undo_url']]
+            : null;
     }
 }

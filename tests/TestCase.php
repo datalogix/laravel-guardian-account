@@ -2,8 +2,8 @@
 
 namespace Datalogix\GuardianAccount\Tests;
 
+use Datalogix\Guardian\Testing\TestCase as GuardianTestCase;
 use Datalogix\GuardianAccount\AccountServiceProvider;
-use Datalogix\GuardianPluginKit\Testing\TestCase as GuardianTestCase;
 
 /**
  * Guardian's own test case, with the plugin installed.
@@ -15,12 +15,8 @@ abstract class TestCase extends GuardianTestCase
         return [...parent::getPackageProviders($app), AccountServiceProvider::class];
     }
 
-    protected function getEnvironmentSetUp($app): void
+    protected function fixtureViewPaths(): array
     {
-        if ($this->usesFixtureViews()) {
-            $app['view']->prependNamespace('guardian', __DIR__.'/Fixtures/views/guardian');
-        }
-
-        parent::getEnvironmentSetUp($app);
+        return [__DIR__.'/Fixtures/views/guardian'];
     }
 }

@@ -3,27 +3,35 @@
 namespace Datalogix\GuardianAccount\Http\Controllers;
 
 use Datalogix\Guardian\Guardian;
-use Datalogix\Guardian\Response\Redirector;
+use Datalogix\Guardian\Support\Routing\Redirector;
 use Datalogix\GuardianAccount\AccountPlugin;
 use Datalogix\GuardianAccount\Actions\ConfirmEmailChange;
-use Datalogix\GuardianAccount\Exceptions\EmailChangeException;
+use Datalogix\GuardianAccount\Exceptions\ChangeEmailException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
 class EmailChangeController
 {
+    /**
+     * @return mixed
+     */
     public function __invoke(Request $request)
     {
+        $user = Guardian::user();
+
         try {
+            throw_unless($user instanceof Model, ChangeEmailException::invalidLink());
+
             app(ConfirmEmailChange::class)(
-                Guardian::user(),
+                $user,
                 (string) $request->query('id'),
                 (string) $request->query('email'),
                 (string) $request->query('from'),
             );
-        } catch (EmailChangeException $exception) {
-            return Redirector::redirect(AccountPlugin::get()->emailChangeUrl())->withErrors($exception->errors());
+        } catch (ChangeEmailException $exception) {
+            return Redirector::redirect(AccountPlugin::get()->getChangeEmailUrl())->withErrors($exception->errors());
         }
 
-        return app(AccountPlugin::get()->getEmailChangeFeature()->getResponse(), ['changed' => true]);
+        return AccountPlugin::get()->getChangeEmailFeature()->makeResponse(['changed' => true]);
     }
 }
