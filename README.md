@@ -1,12 +1,12 @@
 # Laravel Guardian Account
 
-> Account pages for [Laravel Guardian](https://github.com/datalogix/laravel-guardian): the account page, profile, password update and e-mail change. The data export and the account deletion come with the [privacy plugin](https://github.com/datalogix/laravel-guardian-privacy).
+> Account pages for [Laravel Guardian](https://github.com/datalogix/laravel-guardian): the account page, profile, password update and e-mail change. The data export and the account deletion come with the [privacy plugin](https://github.com/datalogix/laravel-guardian-privacy/blob/main/docs/privacy.md).
 
 ```bash
 composer require datalogix/laravel-guardian-account
 ```
 
-Installation, options and pages: **[docs](docs/account.md)**
+Documentation: **[docs](docs/account.md)**
 
 ## Testing
 
