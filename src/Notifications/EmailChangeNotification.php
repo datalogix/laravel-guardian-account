@@ -13,8 +13,8 @@ class EmailChangeNotification extends Notification implements ShouldBeEncrypted,
     use Queueable;
 
     public function __construct(
-        public readonly string $url,
-        public readonly int $minutes,
+        public string $url,
+        public int $minutes,
     ) {
         $this->locale(app()->getLocale());
         $this->onConnection(config('guardian.queues.codes.connection'));
