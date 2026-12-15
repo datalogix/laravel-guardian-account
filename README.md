@@ -6,7 +6,7 @@
 composer require datalogix/laravel-guardian-account
 ```
 
-Installation, options and pages: **[docs](https://github.com/datalogix/laravel-guardian/blob/main/docs/plugins/account.md)**
+Installation, options and pages: **[docs](docs/account.md)**
 
 ## Testing
 
