@@ -6,9 +6,11 @@ use BackedEnum;
 use Closure;
 use Datalogix\Guardian\AbstractPlugin;
 use Datalogix\Guardian\Enums\Framework;
+use Datalogix\Guardian\Events\AccountEventRecorded;
 use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\Guardian;
 use Datalogix\Guardian\Support\Database\UserAttributes;
+use Datalogix\GuardianAccount\Exceptions\AccountConfigurationException;
 use Datalogix\GuardianAccount\Features\AccountFeature;
 use Datalogix\GuardianAccount\Features\ChangeEmailFeature;
 use Datalogix\GuardianAccount\Features\ProfileFeature;
@@ -27,6 +29,7 @@ use Datalogix\GuardianAccount\Framework\Livewire\Pages\UpdatePassword;
 use Datalogix\GuardianAccount\Http\Middleware\ApplyProfileLocale;
 use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -53,7 +56,7 @@ class AccountPlugin extends AbstractPlugin
 
     protected ?Closure $profileUsing = null;
 
-    protected int|false $changeEmailUndoDays = 7;
+    protected int|false $changeEmailUndoDays = 3;
 
     public function getId(): string
     {
@@ -103,13 +106,23 @@ class AccountPlugin extends AbstractPlugin
     {
         if ($this->getChangeEmailFeature()->isEnabled()) {
             $fortress->ensurePasswordConfirmation('changeEmail');
+
+            // The old address is told only through the account event: with nothing listening, the e-mail changes silently.
+            if (! Event::hasListeners(AccountEventRecorded::class)) {
+                throw AccountConfigurationException::emailChangeNotTold($fortress->getId());
+            }
+        }
+
+        // Undoing replaces the password, which only a reset gives back.
+        if ($this->undoesEmailChanges() && (! $fortress->getForgotPasswordFeature()->isEnabled() || ! $fortress->getResetPasswordFeature()->isEnabled())) {
+            throw AccountConfigurationException::undoWithoutPasswordReset($fortress->getId());
         }
     }
 
     /**
      * Only what is passed changes: calling it again keeps the rest. The e-mail changes when the link sent
      * to the new address is opened, and the old address is told of it, with a link that undoes it for
-     * `changeEmailUndoDays` (7, or `false` for none); its page asks for the password to be confirmed first. The password update asks for the current one instead, and the profile for nothing.
+     * `changeEmailUndoDays` (3, or `false` for none); its page asks for the password to be confirmed first. The password update asks for the current one instead, and the profile for nothing.
      * `profileRules` gives the rules of the fields of the application, by name: fn ($user, $fortress) => ['phone' =>
      * [...]]; they come from the `profile.fields` slot and are saved as attributes of the user, or by
      * `profileUsing`: fn ($user, array $fields, $fortress) => ..., before the user is saved.

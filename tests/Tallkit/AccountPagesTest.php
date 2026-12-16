@@ -74,6 +74,11 @@ test('update password after confirming another way', function () {
     $this->loginVerifiedUser();
     Guardian::markPasswordConfirmed(method: 'passkey');
 
+    // With a password reset, it still asks for the current one.
+    $this->get('/account/password')->assertOk()->assertSee(__('Current password'));
+
+    Guardian::getDefaultFortress()->passwordReset(forgotPasswordRouteAction: false);
+
     $this->get('/account/password')->assertOk()->assertDontSee(__('Current password'));
 });
 

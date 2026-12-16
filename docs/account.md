@@ -17,6 +17,8 @@ Fortress::make()->product()->default()->plugin(AccountPlugin::make());
 Only the password update is on by default. Run `php artisan migrate` once the e-mail change (unless `changeEmailUndoDays: false`), or the language, time zone or photo of the profile, is on: they add columns to the users table.
 
 - The e-mail change needs `passwordConfirmation()` on the fortress, which every preset has. Without it, validating the fortresses throws a `PasswordConfirmationConfigurationException`.
+- It also needs something sending the `email_changed` [account event](#account-events) to the old address, like the [notifications plugin](https://github.com/datalogix/laravel-guardian-notifications/blob/main/docs/notifications.md). With no listener of `AccountEventRecorded` at all, validating the fortresses throws an `AccountConfigurationException`. Any listener counts, a plugin only keeping the events too: check that the one you have sends `email_changed`.
+- Undoing it needs `passwordReset()` on the fortress, which every preset has too, as [undoing](#e-mail-change) replaces the password. Without it, validating the fortresses throws an `AccountConfigurationException`, unless `changeEmailUndoDays: false`.
 
 ## Account page
 
@@ -82,16 +84,18 @@ const form = inject(profileFormKey)!;
 
 The page asks for the current password and the new one. It logs the other sessions out, dispatches `PasswordChanged` of Guardian and records its `password_changed` [security event](https://github.com/datalogix/laravel-guardian/blob/main/docs/users.md#security-events).
 
-The current password isn't asked for within 10 minutes of confirming another way, like with a passkey (`Guardian::markPasswordConfirmed(method: 'passkey')`), and for one change. That is how users who never had a password choose one.
+Users who registered another way, like with a provider, never knew their password: with a password reset on the fortress, they choose one with "Forgot your password?". The page always asks for the current password then, even right after confirming another way, as nothing tells whether the user ever chose one, and a provider whose session is still open in the browser must not stand for it.
+
+In a fortress without a password reset, the current password isn't asked for within 10 minutes of confirming another way, like with a passkey (`Guardian::markPasswordConfirmed(method: 'passkey')`), and for one change. That is how users who never had a password choose one there, but also lets whoever confirms that way, on an unlocked computer, replace a password the user has.
 
 ## E-mail change
 
 `changeEmail: true` adds a page that asks for the password first, then sends a link to the new address. The e-mail changes, verified, only once the link is opened by the logged-in user. The link works for `auth.verification.expire` minutes (60). Users whose e-mail isn't verified yet can use the page too, to fix a typo.
 
-The old address is told of the change by the `email_changed` [account event](#account-events), with a link that undoes the change for `changeEmailUndoDays` (7):
+The old address is told of the change by the `email_changed` [account event](#account-events), sent by a plugin like the notifications plugin (see [installation](#installation)), with a link that undoes the change for `changeEmailUndoDays` (3):
 
-- It opens a page that asks before undoing. Undoing gives the account its old e-mail back, verified, logs it out everywhere (`logged_out_everywhere`), and sends the user to choose a new password.
-- **While the link works, the e-mail can't be changed again**, so an attacker can't disable it with a second change.
+- It opens a page that asks before undoing, without the password. Undoing gives the account its old e-mail back, verified, logs it out everywhere (`logged_out_everywhere`), replaces the password with a random one nobody knows, and sends the user to the forgot-password page to choose a new one. Whoever changed the e-mail may know the password: they can't log in with it again. The new password is stored with the `savingPassword()` hooks of the plugins (reason `undo-email-change`), but without the rules of a new password, nor `PasswordChanged` or `password_changed`: `email_change_undone` tells it.
+- **While the link works, the e-mail can't be changed again**, so an attacker can't disable it with a second change. Once undone, it can't be changed again for another `changeEmailUndoDays`, even after a password reset, in case the attacker still logs in another way.
 - An old address that was never verified gets the alert without the link: it may belong to someone else. This is for models implementing `MustVerifyEmail`; without it, every old address gets the link.
 - `changeEmailUndoDays: false` turns undoing off.
 
@@ -108,7 +112,7 @@ The old address is told of the change by the `email_changed` [account event](#ac
 | `profileUsing`        | none    | Saves your own fields                                                               |
 | `updatePassword`      | `true`  | The [password update](#password-update)                                             |
 | `changeEmail`         | `false` | The [e-mail change](#e-mail-change)                                                 |
-| `changeEmailUndoDays` | `7`     | How long it can be undone, or `false`. Doesn't turn the page on                     |
+| `changeEmailUndoDays` | `3`     | How long it can be undone, or `false`. Doesn't turn the page on                     |
 
 The pages also take the options starting with `account`, `profile`, `updatePassword` and `changeEmail`: see [the options of a page](https://github.com/datalogix/laravel-guardian/blob/main/docs/plugins.md#the-options-of-a-page). `account` has no `Response` nor `MaxAttempts`, and the undo page has no options. `MaxAttempts` is per user:
 
@@ -165,7 +169,7 @@ The queues are in [the configuration of Guardian](https://github.com/datalogix/l
 | `columns.locale`                  | `locale`                  | Column of the language                                          |
 | `columns.timezone`                | `timezone`                | Column of the time zone                                         |
 | `columns.avatar_path`             | `avatar_path`             | Column of the path of the photo                                 |
-| `columns.email_change_undo_until` | `email_change_undo_until` | Column of until when the e-mail change can be undone            |
+| `columns.email_change_undo_until` | `email_change_undo_until` | Column of until when the e-mail can't change again              |
 | `profile.avatar_disk`             | `null`                    | Disk of the photos, `public` if `null` (`GUARDIAN_AVATAR_DISK`) |
 | `profile.avatar_directory`        | `avatars`                 | Their directory. Only files under it are read or deleted        |
 | `profile.avatar_max_size`         | `1024`                    | The largest photo, in KB (`GUARDIAN_AVATAR_MAX_SIZE`)           |

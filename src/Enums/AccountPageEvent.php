@@ -45,7 +45,7 @@ enum AccountPageEvent: string implements SecurityEventType
     {
         return match ($this) {
             self::EmailChanged => [__('The e-mail address of your account was just changed: this address no longer receives its messages.')],
-            self::EmailChangeUndone => [__('Your account has this e-mail address again, and every session was logged out.')],
+            self::EmailChangeUndone => [__('Your account has this e-mail address again, every session was logged out and its password was replaced: choose a new one with "Forgot your password?".')],
             default => [],
         };
     }

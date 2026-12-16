@@ -2,7 +2,10 @@
 
 namespace Datalogix\GuardianAccount\Tests\Feature\Auth;
 
+use Closure;
+use Datalogix\Guardian\Actions\ResetPassword;
 use Datalogix\Guardian\Events\AccountEventRecorded;
+use Datalogix\Guardian\Events\PasswordChanged;
 use Datalogix\Guardian\Events\RevokingAccess;
 use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\Guardian;
@@ -18,11 +21,14 @@ use Datalogix\GuardianAccount\Notifications\EmailChangeNotification;
 use Datalogix\GuardianAccount\Support\Auth\EmailChangeUndo;
 use Datalogix\GuardianAccount\Tests\Concerns\ChangesEmail;
 use Datalogix\GuardianAccount\Tests\Concerns\MigratesProfileColumns;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 
@@ -100,7 +106,7 @@ test('the email cannot change again while the change can be undone', function ()
         app(RequestEmailChange::class)($user, ['email' => 'another@example.com']);
         $this->fail('The e-mail changed again while the change could be undone.');
     } catch (ChangeEmailException $exception) {
-        expect($exception->errors()['email'])->toBe([__('Your e-mail was changed recently and cannot be changed again while the previous address can still undo that change.')]);
+        expect($exception->errors()['email'])->toBe([__('Your e-mail was changed recently and cannot be changed again for a few days.')]);
     }
 
     Notification::assertNotSentTo(new AnonymousNotifiable, EmailChangeNotification::class, fn ($notification, $channels, AnonymousNotifiable $notifiable) => $notifiable->routes['mail'] === 'another@example.com');
@@ -129,10 +135,54 @@ test('the users table keeps until when it can be undone', function () {
 
     $this->travelTo(now()->startOfSecond());
     $query = queryOf($this->changed($user));
-    expect(Date::parse($user->fresh()->email_change_undo_until))->toEqual(now()->addDays(7));
+    expect(Date::parse($user->fresh()->email_change_undo_until))->toEqual(now()->addDays(3));
+
+    $this->travel(1)->days();
+    app(UndoEmailChange::class)($query['user'], $query['to'], $query['from']);
+    expect(Date::parse($user->fresh()->email_change_undo_until))->toEqual(now()->addDays(3));
+});
+
+// Whoever changed it may know the password: with it, they would log in again and change the e-mail once more.
+test('undoing replaces the password with one nobody knows', function () {
+    $query = queryOf($this->changed($user));
+    $user->forceFill(['remember_token' => 'old-token'])->save();
+    Event::fake([PasswordChanged::class]);
+    $reasons = [];
+    Guardian::getDefaultFortress()->savingPassword('test', function (Model $user, string $password, string $reason) use (&$reasons): array {
+        $reasons[] = $reason;
+
+        return ['name' => 'Saved with the password'];
+    });
 
     app(UndoEmailChange::class)($query['user'], $query['to'], $query['from']);
-    expect($user->fresh()->email_change_undo_until)->toBeNull();
+
+    $user = $user->fresh();
+    expect(Hash::check('password', $user->password))->toBeFalse();
+    expect($user->remember_token)->not->toBe('old-token');
+    expect($user->name)->toBe('Saved with the password');
+    expect($reasons)->toBe(['undo-email-change']);
+    expect(Guardian::getDefaultFortress()->getUserProvider()->validateCredentials($user, ['password' => 'password']))->toBeFalse();
+    // Nobody chose it: told by the undo, not as a changed password.
+    Event::assertNotDispatched(PasswordChanged::class);
+});
+
+test('undoing ignores the rules of a new password', function () {
+    $query = queryOf($this->changed($user));
+    Guardian::getDefaultFortress()->newPasswordRules('test', fn (): array => [fn (string $attribute, mixed $value, Closure $fail) => $fail('Refused.')]);
+
+    app(UndoEmailChange::class)($query['user'], $query['to'], $query['from']);
+
+    expect($user->fresh()->email)->toBe('old@example.com');
+});
+
+test('after undoing the owner gets the account back with a password reset', function () {
+    $query = queryOf($this->changed($user));
+    app(UndoEmailChange::class)($query['user'], $query['to'], $query['from']);
+
+    $token = Password::broker()->createToken($user->fresh());
+    app(ResetPassword::class)(['token' => $token, 'identifier' => 'old@example.com', 'password' => 'new-password-123', 'password_confirmation' => 'new-password-123']);
+
+    expect(Hash::check('new-password-123', $user->fresh()->password))->toBeTrue();
 });
 
 test('a link asked for before the change cannot change it again', function () {
@@ -156,9 +206,18 @@ test('a link asked for before the change cannot change it again', function () {
     expect($user->fresh()->email)->toBe('attacker@example.com');
 });
 
-test('the email can change again once undone', function () {
+// Whoever changed it may still log in another way than the password, and would change it again.
+test('the email cannot change again for as long once undone', function () {
     $query = queryOf($this->changed($user));
+    $this->travel(2)->days();
     app(UndoEmailChange::class)($query['user'], $query['to'], $query['from']);
+    $this->actingAs($user->fresh());
+    Guardian::markPasswordConfirmed();
+
+    expect(fn () => app(RequestEmailChange::class)($user->fresh(), ['email' => 'another@example.com']))
+        ->toThrow(ChangeEmailException::class);
+
+    $this->travel(4)->days();
     $this->actingAs($user->fresh());
     Guardian::markPasswordConfirmed();
 
@@ -167,7 +226,7 @@ test('the email can change again once undone', function () {
 
 test('the email can change again once the link expired', function () {
     $this->changed($user);
-    $this->travel(8)->days();
+    $this->travel(4)->days();
     $this->actingAs($user);
     Guardian::markPasswordConfirmed();
 
@@ -209,10 +268,10 @@ test('the link stops once the email changes again', function () {
     $this->get($url)->assertOk()->assertSee('undo-email-change invalid');
 })->group('livewire');
 
-test('the link expires after a week', function () {
+test('the link expires after three days', function () {
     $url = $this->changed();
 
-    $this->travel(8)->days();
+    $this->travel(4)->days();
 
     $this->get($url)->assertOk()->assertSee('undo-email-change expired');
 })->group('livewire');

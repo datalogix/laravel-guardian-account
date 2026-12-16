@@ -33,7 +33,7 @@ class ChangeEmailException extends ValidationException
     public static function undoStillOpen(): static
     {
         return static::withMessages([
-            'email' => [__('Your e-mail was changed recently and cannot be changed again while the previous address can still undo that change.')],
+            'email' => [__('Your e-mail was changed recently and cannot be changed again for a few days.')],
         ]);
     }
 
