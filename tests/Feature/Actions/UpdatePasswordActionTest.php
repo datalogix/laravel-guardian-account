@@ -103,63 +103,18 @@ it('records the security event', function () {
         && $event->type === AccountEvent::PasswordChanged);
 });
 
-test('a confirmation with a provider stands for the current password', function () {
+// A user who never chose a password resets it: a provider whose session is still open must not replace one the user knows.
+test('with a password reset a confirmation with a provider still asks for the current password', function () {
     $user = loginUser();
-    Guardian::markPasswordConfirmed(method: 'passkey');
+    Guardian::markPasswordConfirmed(method: 'oauth');
 
-    expect(UpdatePassword::rules()['current_password'])->toBe(['nullable', 'string']);
-
-    app(UpdatePassword::class)(['password' => 'new-password-123', 'password_confirmation' => 'new-password-123']);
-
-    expect(Hash::check('new-password-123', $user->fresh()->password))->toBeTrue();
-});
-
-test('a confirmation with a provider stands for one change', function () {
-    loginUser();
-    Guardian::markPasswordConfirmed(method: 'passkey');
-
-    app(UpdatePassword::class)(['password' => 'new-password-123', 'password_confirmation' => 'new-password-123']);
-
+    expect(UpdatePassword::currentPasswordIsOptional())->toBeFalse();
     expect(UpdatePassword::rules()['current_password'])->toBe(['required', 'string']);
-    expect(Guardian::passwordWasRecentlyConfirmed())->toBeTrue();
-});
-
-test('a confirmation with a provider stands for the current password only for a few minutes', function () {
-    loginUser();
-    Guardian::markPasswordConfirmed(time() - UpdatePassword::OTHER_CONFIRMATION_SECONDS - 1, 'passkey');
-
-    expect(Guardian::passwordConfirmationMethod())->toBe('passkey');
-    expect(UpdatePassword::rules()['current_password'])->toBe(['required', 'string']);
-});
-
-test('after a confirmation with a provider the limit is told under the new password', function () {
-    loginUser();
-    Guardian::markPasswordConfirmed(method: 'passkey');
-
-    for ($i = 0; $i <= AccountPlugin::get()->getUpdatePasswordFeature()->getMaxAttempts(); $i++) {
-        // The current one again: refused, each attempt counts.
-        $errors = $this->validationErrorsOf(fn () => app(UpdatePassword::class)(['password' => 'current-password-123', 'password_confirmation' => 'current-password-123']));
-    }
-
-    expect($errors['password'][0])->toMatch('/\\d+ seconds/');
-});
-
-test('a confirmation with the password still asks for it', function () {
-    loginUser();
-    Guardian::markPasswordConfirmed();
 
     $errors = $this->validationErrorsOf(fn () => app(UpdatePassword::class)(['password' => 'new-password-123', 'password_confirmation' => 'new-password-123']));
 
-    expect($errors)->toHaveKey('current_password');
-    expect(UpdatePassword::rules()['current_password'])->toBe(['required', 'string']);
-});
-
-test('a confirmation with a provider stops counting once it expires', function () {
-    loginUser();
-    Guardian::markPasswordConfirmed(time() - config('auth.password_timeout', 10800) - 1, 'passkey');
-
-    expect(Guardian::passwordConfirmationMethod())->toBeNull();
-    expect(UpdatePassword::rules()['current_password'])->toBe(['required', 'string']);
+    expect($errors['current_password'])->toBe(['The current password is incorrect.']);
+    expect(Hash::check('current-password-123', $user->fresh()->password))->toBeTrue();
 });
 
 test('a guard without a provider checks the current password against its hash', function () {

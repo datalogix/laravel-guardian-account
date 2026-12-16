@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\URL;
 /**
  * The link the old address gets to undo an e-mail change. Signed, it works while the e-mail is still the new
  * one: once undone, or changed again, it no longer does. So, while it may still be opened, the e-mail cannot
- * be changed again: whoever changed it could otherwise kill the link with a second change.
+ * be changed again: whoever changed it could otherwise kill the link with a second change. Undoing it keeps the
+ * e-mail from changing for as long again.
  */
 class EmailChangeUndo
 {

@@ -15,8 +15,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Unless the user just confirmed who they are another way than the password, it asks for the current one:
- * that is how a user who registered another way, and never knew it, chooses one.
+ * Asks for the current password. In a fortress without a password reset, a user who just confirmed who they are
+ * another way than the password isn't asked for it: that is how a user who registered another way, and never knew
+ * it, chooses one there. With a reset, that user chooses one by resetting it.
  */
 class UpdatePassword
 {
@@ -87,13 +88,18 @@ class UpdatePassword
 
     /**
      * Right after confirming another way than the password, and for one change: whoever has the session
-     * later must still know the password.
+     * later must still know the password. Only without a password reset: nothing tells whether the user ever
+     * chose a password, and a confirmation another way, like with a provider whose session is still open in the
+     * browser, must not replace one the user knows.
      */
     public static function currentPasswordIsOptional(): bool
     {
         $via = Guardian::passwordConfirmationMethod();
 
-        return $via !== null && $via !== 'password' && Guardian::passwordWasRecentlyConfirmed(static::OTHER_CONFIRMATION_SECONDS);
+        return $via !== null
+            && $via !== 'password'
+            && ! Guardian::getForgotPasswordFeature()->isEnabled()
+            && Guardian::passwordWasRecentlyConfirmed(static::OTHER_CONFIRMATION_SECONDS);
     }
 
     /**

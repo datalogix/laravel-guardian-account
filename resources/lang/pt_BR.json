@@ -49,11 +49,11 @@
     "Undo the change": "Desfazer a troca",
     "This link expired. Contact us to get your account back.": "Este link expirou. Fale conosco para recuperar sua conta.",
     "This link no longer undoes the change: the e-mail was changed again, or the change was already undone.": "Este link não desfaz mais a troca: o e-mail foi trocado de novo, ou a troca já foi desfeita.",
-    "Your e-mail was changed recently and cannot be changed again while the previous address can still undo that change.": "Seu e-mail foi trocado recentemente e não pode ser trocado de novo enquanto o endereço anterior ainda puder desfazer essa troca.",
+    "Your e-mail was changed recently and cannot be changed again for a few days.": "Seu e-mail foi trocado recentemente e não pode ser trocado de novo por alguns dias.",
     "Log in": "Entrar",
     "Undo this change": "Desfazer esta troca",
     "The change of your e-mail was undone": "A troca do seu e-mail foi desfeita",
-    "Your account has this e-mail address again, and every session was logged out.": "Sua conta voltou a usar este endereço de e-mail, e todas as sessões foram encerradas.",
+    "Your account has this e-mail address again, every session was logged out and its password was replaced: choose a new one with \"Forgot your password?\".": "Sua conta voltou a usar este endereço de e-mail, todas as sessões foram encerradas e a senha foi substituída: escolha uma nova em \"Esqueceu sua senha?\".",
     "Your e-mail address is back, and every session was logged out. Choose a new password now.": "Seu endereço de e-mail voltou, e todas as sessões foram encerradas. Escolha uma nova senha agora.",
     "The current password is incorrect.": "A senha atual está incorreta."
 }
