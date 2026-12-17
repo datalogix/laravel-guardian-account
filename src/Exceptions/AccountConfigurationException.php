@@ -8,7 +8,7 @@ class AccountConfigurationException extends ConfigurationException
 {
     public static function emailChangeNotTold(string $fortressId): self
     {
-        return new self("The fortress [{$fortressId}] changes e-mails, but nothing listens to `AccountEventRecorded` to tell the old address of the change: add the notifications plugin, or a listener of your own sending the `email_changed` account event to its `mailTo`.");
+        return new self("The fortress [{$fortressId}] changes e-mails, but nothing tells the old address of the change: add the notifications plugin, or send the `email_changed` account event to its `mailTo` yourself and say so with the `notifiesUsersWhen()` of the fortress.");
     }
 
     public static function undoWithoutPasswordReset(string $fortressId): self

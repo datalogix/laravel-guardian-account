@@ -17,7 +17,7 @@ Fortress::make()->product()->default()->plugin(AccountPlugin::make());
 Only the password update is on by default. Run `php artisan migrate` once the e-mail change (unless `changeEmailUndoDays: false`), or the language, time zone or photo of the profile, is on: they add columns to the users table.
 
 - The e-mail change needs `passwordConfirmation()` on the fortress, which every preset has. Without it, validating the fortresses throws a `PasswordConfirmationConfigurationException`.
-- It also needs something sending the `email_changed` [account event](#account-events) to the old address, like the [notifications plugin](https://github.com/datalogix/laravel-guardian-notifications/blob/main/docs/notifications.md). With no listener of `AccountEventRecorded` at all, validating the fortresses throws an `AccountConfigurationException`. Any listener counts, a plugin only keeping the events too: check that the one you have sends `email_changed`.
+- It also needs something sending the `email_changed` [account event](#account-events) to the old address and saying so with `$fortress->notifiesUsersWhen()`, as the [notifications plugin](https://github.com/datalogix/laravel-guardian-notifications/blob/main/docs/notifications.md) does. Without it, validating the fortresses throws an `AccountConfigurationException`.
 - Undoing it needs `passwordReset()` on the fortress, which every preset has too, as [undoing](#e-mail-change) replaces the password. Without it, validating the fortresses throws an `AccountConfigurationException`, unless `changeEmailUndoDays: false`.
 
 ## Account page

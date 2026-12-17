@@ -2,9 +2,11 @@
 
 namespace Datalogix\GuardianAccount\Tests;
 
-use Datalogix\Guardian\Events\AccountEventRecorded;
+use Datalogix\Guardian\Contracts\AccountEventType;
+use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\Testing\TestCase as GuardianTestCase;
 use Datalogix\GuardianAccount\AccountServiceProvider;
+use Datalogix\GuardianAccount\Enums\AccountPageEvent;
 
 /**
  * Guardian's own test case, with the plugin installed.
@@ -16,12 +18,20 @@ abstract class TestCase extends GuardianTestCase
         return [...parent::getPackageProviders($app), AccountServiceProvider::class];
     }
 
-    protected function getEnvironmentSetUp($app): void
+    /**
+     * What tells the old address of an e-mail change, like the notifications plugin: the fortresses changing e-mails
+     * need it.
+     *
+     * @return array<int, Fortress>
+     */
+    protected function fortressesForCurrentTest(): array
     {
-        parent::getEnvironmentSetUp($app);
+        return array_map($this->notifiesOfEmailChanges(...), parent::fortressesForCurrentTest());
+    }
 
-        // What tells the old address of an e-mail change, like the notifications plugin: the fortresses changing e-mails need it.
-        $app['events']->listen(AccountEventRecorded::class, fn (): null => null);
+    protected function notifiesOfEmailChanges(Fortress $fortress): Fortress
+    {
+        return $fortress->notifiesUsersWhen('test', fn (AccountEventType $event): bool => $event === AccountPageEvent::EmailChanged);
     }
 
     protected function fixtureViewPaths(): array
