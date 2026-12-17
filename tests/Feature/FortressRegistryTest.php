@@ -3,16 +3,16 @@
 namespace Datalogix\GuardianAccount\Tests\Feature;
 
 use Closure;
+use Datalogix\Guardian\Contracts\AccountEventType;
 use Datalogix\Guardian\Enums\Identifier;
-use Datalogix\Guardian\Events\AccountEventRecorded;
 use Datalogix\Guardian\Exceptions\IdentifierConfigurationException;
 use Datalogix\Guardian\Exceptions\PasswordConfirmationConfigurationException;
 use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\FortressRegistry;
 use Datalogix\GuardianAccount\AccountPlugin;
+use Datalogix\GuardianAccount\Enums\AccountPageEvent;
 use Datalogix\GuardianAccount\Exceptions\AccountConfigurationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 
 test('validate throws when the e-mail change asks for a confirmed password without the page', function () {
@@ -25,19 +25,29 @@ test('validate throws when the e-mail change asks for a confirmed password witho
     );
 });
 
-test('validate throws when nothing tells the old address of an e-mail change', function () {
-    Event::forget(AccountEventRecorded::class);
+test('validate throws when nothing tells the old address of an e-mail change', function (Closure $notifier) {
     $registry = new FortressRegistry;
-    $registry->register(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(changeEmail: true)));
+    $registry->register($notifier(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(changeEmail: true))));
 
     expect(fn () => $registry->validate(checksSchema: false))->toThrow(
         AccountConfigurationException::class,
         AccountConfigurationException::emailChangeNotTold('default')->getMessage(),
     );
+})->with([
+    'no notifier' => [fn (Fortress $fortress): Fortress => $fortress],
+    'a notifier of other events' => [fn (Fortress $fortress): Fortress => $fortress->notifiesUsersWhen('other', fn (AccountEventType $event): bool => $event !== AccountPageEvent::EmailChanged)],
+]);
+
+test('validate lets the e-mail change go when something tells the old address of it', function () {
+    $registry = new FortressRegistry;
+    $registry->register($this->notifiesOfEmailChanges(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(changeEmail: true))));
+
+    $registry->validate(checksSchema: false);
+
+    expect($registry->get('default')->notifiesUsersOf(AccountPageEvent::EmailChanged))->toBeTrue();
 });
 
 test('validate lets a fortress without the e-mail change have nothing telling it', function () {
-    Event::forget(AccountEventRecorded::class);
     $registry = new FortressRegistry;
     $registry->register(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(account: true)));
 
@@ -48,7 +58,7 @@ test('validate lets a fortress without the e-mail change have nothing telling it
 
 test('validate throws when undoing the e-mail change has no password reset to choose a new password', function (Closure $withoutReset) {
     $registry = new FortressRegistry;
-    $registry->register($withoutReset(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(changeEmail: true))));
+    $registry->register($withoutReset($this->notifiesOfEmailChanges(Fortress::make()->basic()->default()->plugin(AccountPlugin::make(changeEmail: true)))));
 
     expect(fn () => $registry->validate(checksSchema: false))->toThrow(
         AccountConfigurationException::class,
@@ -61,8 +71,8 @@ test('validate throws when undoing the e-mail change has no password reset to ch
 
 test('validate lets the e-mail change without undoing go without a password reset', function () {
     $registry = new FortressRegistry;
-    $registry->register(Fortress::make()->basic()->default()->passwordReset(forgotPasswordRouteAction: false, resetPasswordRouteAction: false)
-        ->plugin(AccountPlugin::make(changeEmail: true, changeEmailUndoDays: false)));
+    $registry->register($this->notifiesOfEmailChanges(Fortress::make()->basic()->default()->passwordReset(forgotPasswordRouteAction: false, resetPasswordRouteAction: false)
+        ->plugin(AccountPlugin::make(changeEmail: true, changeEmailUndoDays: false))));
 
     $registry->validate(checksSchema: false);
 
@@ -97,7 +107,7 @@ function registryForALoginOnlyTable(AccountPlugin $plugin): FortressRegistry
 
     $registry = new FortressRegistry;
     $registry->register(
-        Fortress::make()->id('default')->default()->guard('login-only')->identifierType(Identifier::LoginName)->login()->passwordConfirmation()->plugin($plugin)
+        test()->notifiesOfEmailChanges(Fortress::make()->id('default')->default()->guard('login-only')->identifierType(Identifier::LoginName)->login()->passwordConfirmation()->plugin($plugin))
     );
 
     return $registry;

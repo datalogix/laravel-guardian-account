@@ -6,10 +6,10 @@ use BackedEnum;
 use Closure;
 use Datalogix\Guardian\AbstractPlugin;
 use Datalogix\Guardian\Enums\Framework;
-use Datalogix\Guardian\Events\AccountEventRecorded;
 use Datalogix\Guardian\Fortress;
 use Datalogix\Guardian\Guardian;
 use Datalogix\Guardian\Support\Database\UserAttributes;
+use Datalogix\GuardianAccount\Enums\AccountPageEvent;
 use Datalogix\GuardianAccount\Exceptions\AccountConfigurationException;
 use Datalogix\GuardianAccount\Features\AccountFeature;
 use Datalogix\GuardianAccount\Features\ChangeEmailFeature;
@@ -29,7 +29,6 @@ use Datalogix\GuardianAccount\Framework\Livewire\Pages\UpdatePassword;
 use Datalogix\GuardianAccount\Http\Middleware\ApplyProfileLocale;
 use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -107,8 +106,8 @@ class AccountPlugin extends AbstractPlugin
         if ($this->getChangeEmailFeature()->isEnabled()) {
             $fortress->ensurePasswordConfirmation('changeEmail');
 
-            // The old address is told only through the account event: with nothing listening, the e-mail changes silently.
-            if (! Event::hasListeners(AccountEventRecorded::class)) {
+            // The old address is told only through the account event: with nothing notifying it, the e-mail changes silently.
+            if (! $fortress->notifiesUsersOf(AccountPageEvent::EmailChanged)) {
                 throw AccountConfigurationException::emailChangeNotTold($fortress->getId());
             }
         }
