@@ -29,10 +29,10 @@ class EmailChangeUndo
     {
         $plugin = AccountPlugin::for($fortress);
 
-        return URL::temporarySignedRoute(
-            $fortress->generateRouteName($plugin->getUndoEmailChangeFeature()->getRouteName()),
-            now()->addDays($plugin->getChangeEmailUndoDays()),
+        return $fortress->signedRoute(
+            $plugin->getUndoEmailChangeFeature()->getRouteName(),
             ['user' => UserAttributes::keyOf($user), 'to' => KeyedHash::make($this->normalize($new)), 'from' => Crypt::encryptString($previous)],
+            now()->addDays($plugin->getChangeEmailUndoDays()),
         );
     }
 

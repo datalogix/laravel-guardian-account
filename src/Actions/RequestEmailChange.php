@@ -15,7 +15,6 @@ use Datalogix\GuardianAccount\Support\Auth\EmailChangeUndo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
 
 /**
  * Sends a link to the new address. Nothing changes until it is opened: the link carries the new
@@ -83,14 +82,14 @@ class RequestEmailChange
 
     protected function verificationUrl(Model $user, string $email, int $minutes): string
     {
-        return URL::temporarySignedRoute(
-            Guardian::generateRouteName(AccountPlugin::get()->getChangeEmailFeature()->getEndpointName('verify')),
-            now()->addMinutes($minutes),
+        return Guardian::getCurrentOrDefaultFortress()->signedRoute(
+            AccountPlugin::get()->getChangeEmailFeature()->getEndpointName('verify'),
             [
                 'id' => UserAttributes::keyOf($user),
                 'email' => Crypt::encryptString($email),
                 'from' => sha1((string) UserAttributes::get($user, 'email')),
             ],
+            now()->addMinutes($minutes),
         );
     }
 
